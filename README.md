@@ -6,7 +6,7 @@
 
 Terminal UI to manage VMware Workstation virtual machines, with a system tray icon (Windows 10/11).
 
-**Website:** https://surikata3k.github.io/vm-manager/
+**Website:** https://surikata3k.com/vm-manager/
 
 ## Install
 1. Download [vmmanager_windows_amd64.zip](https://github.com/surikata3k/vm-manager/releases/latest/download/vmmanager_windows_amd64.zip)

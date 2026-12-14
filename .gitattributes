@@ -1,2 +1,5 @@
-# Auto detect text files and perform LF normalization
-* text=auto
+# LF everywhere (gofmt and the CI on Windows need it)
+* text=auto eol=lf
+*.ico binary
+*.png binary
+*.zip binary
