@@ -98,7 +98,7 @@ func TestApplyUpdateReplacesTheExe(t *testing.T) {
 		t.Fatalf("check: %+v %v", rel, err)
 	}
 	got, err := applyUpdate(t.Context(), *rel)
-	if err != nil || got != exe {
+	if err != nil || !sameFile(got, exe) {
 		t.Fatalf("apply: %q %v", got, err)
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "new version" {
@@ -165,7 +165,7 @@ func TestTUIOffersAndAppliesTheUpdate(t *testing.T) {
 	}
 	m = press(m, "U")
 	mm := m.(model)
-	if mm.restartExe != exe {
+	if !sameFile(mm.restartExe, exe) {
 		t.Fatalf("restartExe = %q; notices: %+v", mm.restartExe, mm.notices)
 	}
 	if b, _ := os.ReadFile(exe); string(b) != "new version" {
@@ -182,4 +182,11 @@ func TestUKeyWithoutUpdate(t *testing.T) {
 	if mm := m.(model); mm.restartExe != "" || !strings.Contains(m.View(), "No update available") {
 		t.Fatal("U without an update should only say so")
 	}
+}
+
+// sameFile: Windows paths may differ in short (8.3) and long names for the same file.
+func sameFile(a, b string) bool {
+	fa, err1 := os.Stat(a)
+	fb, err2 := os.Stat(b)
+	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
 }
