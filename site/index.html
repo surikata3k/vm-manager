@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VM Manager — VMware Workstation from your terminal</title>
+<meta name="description" content="A fast terminal UI and tray icon for VMware Workstation on Windows: start, stop, clone, SSH and copy keys to your virtual machines.">
+<meta property="og:title" content="VM Manager">
+<meta property="og:description" content="VMware Workstation from your terminal: start, stop, clone and SSH into your VMs, with a tray icon.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='18' rx='3' fill='%2358A6FF'/%3E%3Crect x='6' y='8' width='20' height='12' rx='1' fill='%230d1117'/%3E%3Ccircle cx='24' cy='24' r='6' fill='%233FB950'/%3E%3Crect x='12' y='24' width='8' height='3' fill='%2358A6FF'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0b0f14; --bg2: #0f151c; --panel: #121a23; --line: #233040;
+  --text: #e6edf3; --muted: #93a1b0; --accent: #58a6ff; --accent2: #3fb950; --warn: #eb8c14;
+  --radius: 14px; --mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg: #f7f9fb; --bg2: #eef2f6; --panel: #ffffff; --line: #d8dee5; --text: #1f2328; --muted: #57606a; --accent: #0969da; --accent2: #1a7f37; }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+
+nav { position: sticky; top: 0; z-index: 10; backdrop-filter: blur(10px); background: color-mix(in srgb, var(--bg) 82%, transparent); border-bottom: 1px solid var(--line); }
+nav .wrap { display: flex; align-items: center; gap: 28px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--text); letter-spacing: -0.01em; }
+.brand:hover { text-decoration: none; }
+.logo { width: 26px; height: 26px; }
+nav .links { display: flex; gap: 22px; margin-left: auto; font-size: 15px; }
+nav .links a { color: var(--muted); }
+nav .links a:hover { color: var(--text); text-decoration: none; }
+
+.hero { padding: 84px 0 40px; text-align: center; position: relative; overflow: hidden; }
+.hero::before { content: ""; position: absolute; inset: -40% -10% auto; height: 560px; background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 22%, transparent), transparent); pointer-events: none; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: 13px; color: var(--muted); background: var(--panel); position: relative; }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent2) 25%, transparent); }
+h1 { font-size: clamp(36px, 6vw, 64px); line-height: 1.05; letter-spacing: -0.035em; margin: 22px auto 18px; max-width: 900px; position: relative; }
+h1 .grad { background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.lead { font-size: clamp(17px, 2vw, 20px); color: var(--muted); max-width: 700px; margin: 0 auto 34px; position: relative; }
+.cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; position: relative; }
+.btn { display: inline-flex; align-items: center; gap: 10px; padding: 13px 22px; border-radius: 10px; font-weight: 600; font-size: 16px; border: 1px solid var(--line); color: var(--text); background: var(--panel); transition: transform .12s ease, border-color .12s ease; }
+.btn:hover { text-decoration: none; transform: translateY(-1px); border-color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+@media (prefers-color-scheme: dark) { .btn.primary { color: #0b0f14; } }
+.btn svg { width: 18px; height: 18px; }
+.sub { margin-top: 14px; font-size: 14px; color: var(--muted); position: relative; }
+
+.shot { margin: 56px auto 0; max-width: 1000px; position: relative; }
+.window { border-radius: var(--radius); border: 1px solid #2a3542; background: #0d1117; box-shadow: 0 30px 80px -20px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.02) inset; overflow: hidden; text-align: left; }
+.titlebar { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; background: #161b22; border-bottom: 1px solid #2a3542; color: #8b949e; font-size: 12.5px; }
+.titlebar i { width: 11px; height: 11px; border-radius: 50%; background: #3d444d; display: inline-block; }
+.titlebar span { margin-left: 10px; }
+.screen { margin: 0; padding: 14px 16px 16px; color: #e6edf3; font: 12px/1.3 var(--mono); overflow-x: auto; white-space: pre; }
+@media (max-width: 720px) { .screen { font-size: 9px; } }
+
+section { padding: 88px 0; }
+section.alt { background: var(--bg2); border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.eyebrow { color: var(--accent); font-weight: 600; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; }
+h2 { font-size: clamp(28px, 4vw, 40px); letter-spacing: -0.025em; line-height: 1.15; margin: 8px 0 14px; }
+.intro { color: var(--muted); max-width: 640px; margin: 0 0 44px; font-size: 18px; }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; }
+.card h3 { margin: 14px 0 6px; font-size: 18px; letter-spacing: -0.01em; }
+.card p { margin: 0; color: var(--muted); font-size: 15.5px; }
+.icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); }
+.icon.g { background: color-mix(in srgb, var(--accent2) 14%, transparent); color: var(--accent2); }
+.icon.o { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.icon svg { width: 22px; height: 22px; }
+kbd { font: 600 13px var(--mono); padding: 1px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; background: var(--bg2); color: var(--text); }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 48px; align-items: center; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } nav .links a.hide-sm { display: none; } }
+.checks { list-style: none; padding: 0; margin: 0; display: grid; gap: 12px; }
+.checks li { display: flex; gap: 12px; align-items: flex-start; }
+.checks li::before { content: ""; flex: none; width: 20px; height: 20px; margin-top: 3px; border-radius: 50%; background: var(--accent2) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6 10.5l2.5 2.5L14 7.5' stroke='white' stroke-width='2' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/20px no-repeat; }
+
+.tray { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; font-size: 14.5px; max-width: 360px; margin-left: auto; box-shadow: 0 20px 50px -25px rgba(0,0,0,.5); }
+.tray .row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; }
+.tray .row.sel { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.tray .sep { height: 1px; background: var(--line); margin: 6px 0; }
+.tray .d { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.tray .chev { margin-left: auto; color: var(--muted); }
+.tray .muted { color: var(--muted); }
+.tray .up { color: var(--accent); font-weight: 600; }
+
+.steps { counter-reset: s; display: grid; gap: 16px; }
+.step { counter-increment: s; display: grid; grid-template-columns: 44px 1fr; gap: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+.step::before { content: counter(s); width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.step h3 { margin: 0 0 4px; font-size: 17px; }
+.step p { margin: 0; color: var(--muted); }
+code, pre.cmd { font-family: var(--mono); font-size: 14px; }
+code { background: var(--bg2); border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; }
+pre.cmd { background: #0d1117; color: #e6edf3; border: 1px solid #2a3542; border-radius: 10px; padding: 12px 14px; margin: 10px 0 0; overflow-x: auto; }
+
+.keys { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 10px 22px; }
+.keys div { display: flex; gap: 12px; align-items: center; color: var(--muted); font-size: 15px; }
+.keys kbd { min-width: 34px; text-align: center; }
+
+details { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; margin-bottom: 10px; }
+details summary { cursor: pointer; font-weight: 600; list-style: none; display: flex; justify-content: space-between; gap: 12px; }
+details summary::after { content: "+"; color: var(--muted); font-weight: 400; font-size: 20px; line-height: 1; }
+details[open] summary::after { content: "–"; }
+details p { color: var(--muted); margin: 10px 0 0; }
+
+.final { text-align: center; }
+footer { border-top: 1px solid var(--line); padding: 34px 0; color: var(--muted); font-size: 14px; }
+footer .wrap { display: flex; gap: 18px; flex-wrap: wrap; justify-content: space-between; }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="18" rx="3" fill="#58A6FF"/><rect x="6" y="8" width="20" height="12" rx="1" fill="#0d1117"/><circle cx="24" cy="24" r="6" fill="#3FB950"/><rect x="12" y="24" width="8" height="3" fill="#58A6FF"/></svg>
+      VM Manager
+    </a>
+    <div class="links">
+      <a href="#features" class="hide-sm">Features</a>
+      <a href="#install" class="hide-sm">Install</a>
+      <a href="#faq" class="hide-sm">FAQ</a>
+      <a href="https://github.com/surikata3k/vm-manager">GitHub</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="wrap">
+    <span class="pill"><span class="dot"></span><span id="ver">Free and open source · Windows</span></span>
+    <h1>VMware Workstation,<br><span class="grad">right from your terminal.</span></h1>
+    <p class="lead">Start, stop, clone and SSH into your virtual machines with a few keys, and keep them one click away with a tray icon that shows what is running.</p>
+    <div class="cta">
+      <a class="btn primary" id="dl" href="https://github.com/surikata3k/vm-manager/releases/latest/download/vmmanager_windows_amd64.zip">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
+        Download for Windows
+      </a>
+      <a class="btn" href="https://github.com/surikata3k/vm-manager">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 .5a12 12 0 00-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 016 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0012 .5z"/></svg>
+        View on GitHub
+      </a>
+    </div>
+    <p class="sub">Windows 10 / 11 · 64-bit (<a id="arm" href="https://github.com/surikata3k/vm-manager/releases/latest/download/vmmanager_windows_arm64.zip">ARM64</a>) · needs VMware Workstation</p>
+
+    <div class="shot">
+      <div class="window">
+        <div class="titlebar"><i></i><i></i><i></i><span>VM Manager — Windows Terminal</span></div>
+<pre class="screen" aria-label="Screenshot of VM Manager: a tree of virtual machines with their state and a side panel with details of the selected one"><span style="background:#58a6ff;"> </span><span style="color:#0d1117;background:#58a6ff;font-weight:600;">▣ VM Manager</span><span style="background:#58a6ff;"> </span>                                                                <span style="color:#2ea043;">● 3 running</span>   <span style="color:#eb8c14;">◐ 1 suspended</span>   <span style="color:#8a8a8a;">○ 2 stopped</span> 
+<span style="color:#58a6ff;">╭─</span> <span style="color:#e6edf3;font-weight:600;">Virtual machines</span> <span style="color:#8b939e;">6</span> <span style="color:#58a6ff;">────────────────────────────────────────────────────╮</span><span style="color:#3c444d;">╭─</span> <span style="color:#2ea043;font-weight:600;">Ubuntu Server 24.04</span> <span style="color:#3c444d;">─────────────────────╮</span>
+<span style="color:#58a6ff;">│</span><span style="color:#8b939e;font-weight:600;">  NAME                            STATE</span>                                  <span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#2ea043;">● running</span>                                 <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#bc8cff;font-weight:600;">  ▾ Linux                         2/3 running                            </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span>                                           <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#bc8cff;font-weight:600;">  ├─ ▾ Servers                    2/2 running                            </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#8b939e;">Guest OS</span>   <span style="color:#e6edf3;">ubuntu-64</span>                      <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#2ea043;">  │  ├─ Debian 13 (web)           ● running                              </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#8b939e;">CPU</span>        <span style="color:#e6edf3;">4 vCPUs (2 sockets × 2 cores)</span>  <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#2ea043;background:#1c2c41;font-weight:600;">▌ │  └─ Ubuntu Server 24.04       ● running                              </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#8b939e;">Memory</span>     <span style="color:#e6edf3;">4 GB</span>                           <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#8a8a8a;">  └─ Kali Linux                   ○ stopped                              </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#8b939e;">Disk</span>       <span style="color:#e6edf3;">2 disks, 43 GB · 11.2 GB used</span>  <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#bc8cff;font-weight:600;">  ▾ Windows                       2 VMs                                  </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#8b939e;">Network</span>    <span style="color:#e6edf3;">NAT (VMnet8) +1</span>                <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#eb8c14;">  ├─ Windows 11 Lab               ◐ suspended                            </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#8b939e;">Folder</span>     <span style="color:#e6edf3;">Linux / Servers</span>                <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#8a8a8a;">  └─ Windows Server 2025          ○ stopped                              </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span> <span style="color:#8b939e;">SSH user</span>   <span style="color:#e6edf3;">admin</span>                          <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span><span style="color:#2ea043;">  pfSense                         ● running                              </span><span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span>                                           <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span>                                                                         <span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span><span style="color:#8b939e;"> enter for all the details</span>                 <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span>                                                                         <span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span>                                           <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span>                                                                         <span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span>                                           <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">│</span>                                                                         <span style="color:#58a6ff;">│</span><span style="color:#3c444d;">│</span>                                           <span style="color:#3c444d;">│</span>
+<span style="color:#58a6ff;">╰─────────────────────────────────────────────────────────────────────────╯</span><span style="color:#3c444d;">╰───────────────────────────────────────────╯</span>
+ <span style="color:#3fb950;">✓</span> <span style="color:#8b939e;">10:42:07</span>  <span style="color:#e6edf3;">Start Debian 13 (web): done</span>                                                                                
+ <span style="color:#3fb950;">✓</span> <span style="color:#8b939e;">10:42:07</span>  <span style="color:#e6edf3;">IP of Ubuntu Server 24.04: 192.168.80.131</span>                                                                  
+ <span style="color:#58a6ff;font-weight:600;">enter</span> <span style="color:#8b939e;">details</span>  <span style="color:#58a6ff;font-weight:600;">s</span> <span style="color:#8b939e;">start</span>  <span style="color:#58a6ff;font-weight:600;">t</span> <span style="color:#8b939e;">stop</span>  <span style="color:#58a6ff;font-weight:600;">l</span> <span style="color:#8b939e;">clone</span>  <span style="color:#58a6ff;font-weight:600;">f</span> <span style="color:#8b939e;">move</span>  <span style="color:#58a6ff;font-weight:600;">d</span> <span style="color:#8b939e;">delete</span>  <span style="color:#58a6ff;font-weight:600;">h</span> <span style="color:#8b939e;">SSH</span>  <span style="color:#58a6ff;font-weight:600;">?</span> <span style="color:#8b939e;">all keys</span>  <span style="color:#58a6ff;font-weight:600;">q</span> <span style="color:#8b939e;">quit</span>                                   </pre>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section id="features">
+  <div class="wrap">
+    <div class="eyebrow">Features</div>
+    <h2>Everything you do every day, without opening Workstation.</h2>
+    <p class="intro">One small program, no installer and no extra services. It talks to Workstation through <code>vmrun</code>, the tool that already ships with it.</p>
+    <div class="grid">
+      <div class="card"><div class="icon g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9M6.3 7.3a8 8 0 1011.4 0"/></svg></div><h3>Power at a keypress</h3><p>Start in the background with <kbd>s</kbd>, stop with <kbd>t</kbd>, reset with <kbd>r</kbd>, or open the console in Workstation with <kbd>o</kbd>.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h6l2 2h8v9a2 2 0 01-2 2H6a2 2 0 01-2-2z"/></svg></div><h3>Your library, as a tree</h3><p>The folders of your Workstation library, coloured by state: green running, orange suspended, grey stopped. Move VMs between folders with <kbd>f</kbd>.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6M12 19h8"/></svg></div><h3>SSH in one key</h3><p><kbd>h</kbd> opens <code>ssh user@ip</code> in a new Windows Terminal tab. The guest IP is found for you, and the user is remembered per VM.</p></div>
+      <div class="card"><div class="icon g"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="4"/><path d="M10.8 12.2L20 3m-4 4l3 3"/></svg></div><h3>Password-less logins</h3><p><kbd>k</kbd> copies your public key to the VM (it creates an ed25519 key if you have none), without duplicates. Your password never touches the app.</p></div>
+      <div class="card"><div class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg></div><h3>Clones in seconds</h3><p>Full or linked clones, from the current state or from a snapshot. The clone lands in the same folder as the original.</p></div>
+      <div class="card"><div class="icon o"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M7 20h10M9 16v4m6-4v4"/></svg></div><h3>Real details</h3><p><kbd>enter</kbd> shows CPU, memory, firmware, disks with their real used space (snapshot chains and linked clones included), networks and the IP.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap split">
+    <div>
+      <div class="eyebrow">Tray icon</div>
+      <h2>Always one click away.</h2>
+      <p class="intro" style="margin-bottom:26px">The icon turns green when any VM is running and orange when one is suspended. Its menu has every VM, in its folder, with the actions you need.</p>
+      <ul class="checks">
+        <li>Left click opens the manager; right click shows the menu.</li>
+        <li>Start, stop, SSH, copy your key or clone, straight from the menu.</li>
+        <li>Press <kbd>m</kbd> in the manager to close it and keep the tray.</li>
+      </ul>
+    </div>
+    <div class="tray" aria-label="Example of the tray menu">
+      <div class="row up">⬆ Update to version 1.4.0</div>
+      <div class="row">Open manager</div>
+      <div class="sep"></div>
+      <div class="row sel">📁 Linux <span class="chev">›</span></div>
+      <div class="row">📁 Windows <span class="chev">›</span></div>
+      <div class="row"><span class="d" style="background:#2ea043"></span>pfSense <span class="chev">›</span></div>
+      <div class="sep"></div>
+      <div class="row muted">Refresh</div>
+      <div class="row muted">Quit</div>
+    </div>
+  </div>
+</section>
+
+<section id="install">
+  <div class="wrap">
+    <div class="eyebrow">Install</div>
+    <h2>Up and running in a minute.</h2>
+    <p class="intro">No installer: one <code>.exe</code> you can keep anywhere.</p>
+    <div class="steps">
+      <div class="step"><div><h3>Download and unzip</h3><p>Get <a href="https://github.com/surikata3k/vm-manager/releases/latest/download/vmmanager_windows_amd64.zip">vmmanager_windows_amd64.zip</a> and put <code>vmmanager.exe</code> in a folder of your own, for example <code>%LOCALAPPDATA%\Programs\vm-manager</code>.</p></div></div>
+      <div class="step"><div><h3>Run it</h3><p>Open it from a terminal (Windows Terminal recommended). The tray icon starts with it.</p><pre class="cmd">.\vmmanager.exe</pre></div></div>
+      <div class="step"><div><h3>Stay up to date</h3><p>When a new version is out, the manager and the tray tell you. Press <kbd>U</kbd> or click <em>Update</em>: it downloads it, checks its SHA-256 checksum, replaces itself and restarts. Or from a terminal:</p><pre class="cmd">vmmanager --update</pre></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="alt">
+  <div class="wrap">
+    <div class="eyebrow">Keys</div>
+    <h2>Learn it in a coffee break.</h2>
+    <p class="intro">Press <kbd>?</kbd> in the app to see them all.</p>
+    <div class="keys">
+      <div><kbd>enter</kbd>details</div><div><kbd>s</kbd>start</div><div><kbd>t</kbd>stop</div><div><kbd>r</kbd>reset</div>
+      <div><kbd>o</kbd>open in Workstation</div><div><kbd>l</kbd>clone</div><div><kbd>f</kbd>move to a folder</div><div><kbd>d</kbd>delete</div>
+      <div><kbd>a</kbd>add a VM</div><div><kbd>i</kbd>show the IP</div><div><kbd>h</kbd>SSH</div><div><kbd>k</kbd>copy SSH key</div>
+      <div><kbd>u</kbd>refresh</div><div><kbd>U</kbd>update</div><div><kbd>m</kbd>to the tray</div><div><kbd>q</kbd>quit</div>
+    </div>
+  </div>
+</section>
+
+<section id="faq">
+  <div class="wrap" style="max-width:820px">
+    <div class="eyebrow">FAQ</div>
+    <h2>Questions</h2>
+    <details><summary>What do I need?</summary><p>Windows 10 or 11 and VMware Workstation (Pro or the free personal edition). VM Manager uses <code>vmrun.exe</code> from the Workstation folder. To get a guest's IP, the VM needs VMware Tools or open-vm-tools.</p></details>
+    <details><summary>Windows says it protected my PC. Is it safe?</summary><p>The program is not code-signed yet, so SmartScreen warns about it the first time. Choose <em>More info → Run anyway</em>. Every release is built by GitHub Actions from the public code, with SHA-256 checksums and build provenance you can check with <code>gh attestation verify vmmanager_windows_amd64.zip --repo surikata3k/vm-manager</code>.</p></details>
+    <details><summary>Does it change my Workstation library?</summary><p>No. It reads <code>inventory.vmls</code> but never writes it. Moving a VM to another folder only changes the tree in VM Manager and its tray menu. Its own settings live in <code>%APPDATA%\vm-manager\config.json</code>.</p></details>
+    <details><summary>How do updates work? Can I turn them off?</summary><p>It asks GitHub for the latest release when it starts (the tray, every few hours). Nothing is installed until you say so. Add <code>"check_updates": false</code> to <code>config.json</code> to stop checking.</p></details>
+    <details><summary>Does it store my SSH passwords?</summary><p>Never. <code>ssh</code> asks for the password itself in the terminal, and copying your key is how you stop needing it.</p></details>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <h2>Give your VMs a faster home.</h2>
+    <p class="intro" style="margin:0 auto 30px">Free, open source under the GPL-3.0, and made by someone who uses it every day.</p>
+    <div class="cta"><a class="btn primary" href="https://github.com/surikata3k/vm-manager/releases/latest">Download the latest release</a></div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <span>VM Manager · GPL-3.0 · not affiliated with Broadcom or VMware.</span>
+    <span><a href="https://github.com/surikata3k/vm-manager/releases">Releases</a> · <a href="https://github.com/surikata3k/vm-manager/issues">Report a problem</a> · <a href="https://github.com/surikata3k/vm-manager/blob/main/CHANGELOG.md">Changelog</a></span>
+  </div>
+</footer>
+
+<script>
+// Show the latest version on the badge (falls back to the static text without network).
+fetch("https://api.github.com/repos/surikata3k/vm-manager/releases/latest")
+  .then(r => r.ok ? r.json() : null)
+  .then(d => {
+    if (!d || !d.tag_name) return;
+    document.getElementById("ver").textContent = "Latest: " + d.tag_name + " · Free and open source";
+    document.getElementById("dl").lastChild.textContent = " Download " + d.tag_name;
+  })
+  .catch(() => {});
+</script>
+</body>
+</html>

@@ -1,0 +1,29 @@
+name: Bug report
+description: Something does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you expect and what happened instead?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: VM Manager version
+      description: Output of `vmmanager --version`
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Windows and VMware Workstation versions
+      placeholder: Windows 11 24H2, Workstation Pro 17.6
+  - type: textarea
+    id: log
+    attributes:
+      label: Tray log
+      description: Contents of `%APPDATA%\vm-manager\tray.log`, if it has anything (remove anything private).
+      render: text

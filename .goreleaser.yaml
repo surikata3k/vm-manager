@@ -1,0 +1,47 @@
+# GoReleaser builds the release files. It runs from .github/workflows/release.yml after
+# release-please has created the GitHub release; try it locally with:
+#   goreleaser release --snapshot --clean
+version: 2
+
+project_name: vmmanager
+
+before:
+  hooks:
+    - go mod tidy
+    - go test ./...
+
+builds:
+  - id: vmmanager
+    main: .
+    binary: vmmanager
+    env:
+      - CGO_ENABLED=0
+    goos: [windows]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - id: zip
+    formats: [zip]
+    # No version in the name: /releases/latest/download/vmmanager_windows_amd64.zip always works,
+    # and the updater (update.go, assetName) looks for exactly this name.
+    name_template: "vmmanager_{{ .Os }}_{{ .Arch }}"
+    files:
+      - README.md
+      - LICENSE
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+changelog:
+  disable: true # release-please writes the notes and CHANGELOG.md
+
+release:
+  github:
+    owner: surikata3k
+    name: vm-manager
+  mode: keep-existing # keep the notes release-please wrote; only add the files
