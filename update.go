@@ -7,13 +7,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -23,11 +24,15 @@ import (
 // Updates come from the GitHub releases of this repository. Each release has one zip per
 // architecture (vmmanager_windows_<arch>.zip, no version in the name so that
 // /releases/latest/download/… links never change) and checksums.txt, made by GoReleaser.
+//
+// The GitHub API is not used: without a token it allows 60 requests an hour per IP, which a
+// school or office network shares. github.com/<repo>/releases/latest redirects to the latest
+// tag instead, with no such limit, and the files are downloaded from /releases/download/<tag>/.
 
 const repoSlug = "surikata3k/vm-manager"
 
 var (
-	releasesAPI    = "https://api.github.com/repos/" + repoSlug + "/releases/latest"
+	releasesURL    = "https://github.com/" + repoSlug + "/releases"
 	httpClient     = &http.Client{Timeout: 2 * time.Minute}
 	executablePath = os.Executable
 	updateEvery    = 6 * time.Hour
@@ -40,7 +45,7 @@ type Release struct {
 	URL       string // release page
 	Asset     string // zip for this architecture
 	AssetName string
-	Checksums string // checksums.txt
+	SHA256    string // of the zip, from the release's checksums.txt
 }
 
 func assetName() string { return "vmmanager_windows_" + runtime.GOARCH + ".zip" }
@@ -60,7 +65,6 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 		return nil, err
 	}
 	req.Header.Set("User-Agent", "vm-manager-updater")
-	req.Header.Set("Accept", "application/vnd.github+json")
 	resp, err := httpClient.Do(req)
 	if err != nil {
 		return nil, err
@@ -72,36 +76,49 @@ func get(ctx context.Context, url string) (*http.Response, error) {
 	return resp, nil
 }
 
-// latestRelease asks GitHub for the latest release and its files for this architecture.
+var tagRe = regexp.MustCompile(`/releases/tag/(v?[0-9]+\.[0-9]+\.[0-9]+[0-9A-Za-z.+-]*)$`)
+
+// latestTag reads the tag that github.com/<repo>/releases/latest redirects to.
+func latestTag(ctx context.Context) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, releasesURL+"/latest", nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "vm-manager-updater")
+	noRedirect := *httpClient
+	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := noRedirect.Do(req)
+	if err != nil {
+		return "", err
+	}
+	resp.Body.Close()
+	if resp.StatusCode < 300 || resp.StatusCode >= 400 {
+		return "", fmt.Errorf("%s/latest: HTTP %d", releasesURL, resp.StatusCode)
+	}
+	m := tagRe.FindStringSubmatch(resp.Header.Get("Location"))
+	if m == nil {
+		return "", errors.New("no release published yet")
+	}
+	return m[1], nil
+}
+
+// latestRelease finds the latest release and the checksum of its zip for this architecture.
+// A release whose files are not uploaded yet (GoReleaser takes a few minutes) is an error.
 func latestRelease(ctx context.Context) (Release, error) {
-	resp, err := get(ctx, releasesAPI)
+	tag, err := latestTag(ctx)
 	if err != nil {
 		return Release{}, err
 	}
-	defer resp.Body.Close()
-	var data struct {
-		TagName string `json:"tag_name"`
-		HTMLURL string `json:"html_url"`
-		Assets  []struct {
-			Name string `json:"name"`
-			URL  string `json:"browser_download_url"`
-		} `json:"assets"`
+	base := releasesURL + "/download/" + url.PathEscape(tag) + "/"
+	rel := Release{
+		Version:   strings.TrimPrefix(tag, "v"),
+		URL:       releasesURL + "/tag/" + url.PathEscape(tag),
+		AssetName: assetName(),
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 5<<20)).Decode(&data); err != nil {
-		return Release{}, err
-	}
-	rel := Release{Version: strings.TrimPrefix(data.TagName, "v"), URL: data.HTMLURL}
-	rel.AssetName = assetName()
-	for _, a := range data.Assets {
-		switch a.Name {
-		case rel.AssetName:
-			rel.Asset = a.URL
-		case "checksums.txt":
-			rel.Checksums = a.URL
-		}
-	}
-	if rel.Asset == "" || rel.Checksums == "" {
-		return rel, fmt.Errorf("release %s has no %s or checksums.txt", data.TagName, rel.AssetName)
+	rel.Asset = base + rel.AssetName
+	rel.SHA256, err = checksumFor(ctx, base+"checksums.txt", rel.AssetName)
+	if err != nil {
+		return rel, fmt.Errorf("release %s: %w", tag, err)
 	}
 	return rel, nil
 }
@@ -153,9 +170,9 @@ func parseVersion(v string) [4]int {
 // the running .exe (Windows lets you rename a running .exe, not overwrite it: the old one is
 // kept as .old and removed on the next start). It returns the path of the new .exe.
 func applyUpdate(ctx context.Context, rel Release) (string, error) {
-	want, err := expectedChecksum(ctx, rel)
-	if err != nil {
-		return "", err
+	want := rel.SHA256
+	if len(want) != 64 {
+		return "", errors.New("the release has no checksum for " + rel.AssetName)
 	}
 	resp, err := get(ctx, rel.Asset)
 	if err != nil {
@@ -203,8 +220,8 @@ func applyUpdate(ctx context.Context, rel Release) (string, error) {
 	return exe, nil
 }
 
-func expectedChecksum(ctx context.Context, rel Release) (string, error) {
-	resp, err := get(ctx, rel.Checksums)
+func checksumFor(ctx context.Context, checksumsURL, name string) (string, error) {
+	resp, err := get(ctx, checksumsURL)
 	if err != nil {
 		return "", err
 	}
@@ -212,11 +229,11 @@ func expectedChecksum(ctx context.Context, rel Release) (string, error) {
 	sc := bufio.NewScanner(io.LimitReader(resp.Body, 1<<20))
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
-		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == rel.AssetName {
+		if len(f) == 2 && strings.TrimPrefix(f[1], "*") == name && len(f[0]) == 64 {
 			return f[0], nil
 		}
 	}
-	return "", fmt.Errorf("checksums.txt has no entry for %s", rel.AssetName)
+	return "", fmt.Errorf("checksums.txt has no entry for %s", name)
 }
 
 func exeFromZip(data []byte) ([]byte, error) {

@@ -71,7 +71,7 @@ This opens the terminal UI and starts the tray icon if it is not running yet.
 - Getting the IP (and so SSH) needs VMware Tools / open-vm-tools in the guest.
 
 ## Updates
-At start the manager asks GitHub for the latest release (the tray does too, a minute after starting and
+At start the manager asks GitHub for the latest release (github.com, not the API, so there is no hourly limit) (the tray does too, a minute after starting and
 then every 6 hours). If there is a newer one, the header shows `⬆ x.y.z` and the tray menu
 *Update to version x.y.z*. Press `U` (or click it): it downloads the zip for your architecture, checks its
 SHA-256 against the release's `checksums.txt`, replaces `vmmanager.exe` (the old one is kept as `.old`

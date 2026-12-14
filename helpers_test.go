@@ -104,11 +104,11 @@ func setup(t *testing.T) *fakes {
 	}, func() {
 		openInNewTerminal, traySend, ensureTray, refreshEvery = oldTerm, oldSend, oldEnsure, oldRefresh
 	})
-	oldStop, oldVersion, oldAPI, oldExe := stopTray, version, releasesAPI, executablePath
+	oldStop, oldVersion, oldAPI, oldExe := stopTray, version, releasesURL, executablePath
 	swap(func() {
 		stopTray = func() { traySend("quit") }
-		releasesAPI = "http://127.0.0.1:1/never-called" // tests never reach GitHub
-	}, func() { stopTray, version, releasesAPI, executablePath = oldStop, oldVersion, oldAPI, oldExe })
+		releasesURL = "http://127.0.0.1:1/never-called" // tests never reach GitHub
+	}, func() { stopTray, version, releasesURL, executablePath = oldStop, oldVersion, oldAPI, oldExe })
 
 	t.Cleanup(func() {
 		for i := len(restore) - 1; i >= 0; i-- {

@@ -5,7 +5,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -57,26 +56,23 @@ func fakeRelease(t *testing.T, ver, exeContent string, badChecksum bool) *httpte
 	name := assetName()
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("User-Agent") == "" {
+			http.Error(w, "no user agent", http.StatusForbidden)
+			return
+		}
 		switch r.URL.Path {
-		case "/latest":
-			json.NewEncoder(w).Encode(map[string]any{
-				"tag_name": "v" + ver,
-				"html_url": srv.URL + "/page",
-				"assets": []map[string]string{
-					{"name": name, "browser_download_url": srv.URL + "/zip"},
-					{"name": "checksums.txt", "browser_download_url": srv.URL + "/sums"},
-				},
-			})
-		case "/zip":
+		case "/releases/latest":
+			http.Redirect(w, r, srv.URL+"/releases/tag/v"+ver, http.StatusFound)
+		case "/releases/download/v" + ver + "/" + name:
 			w.Write(zipData)
-		case "/sums":
+		case "/releases/download/v" + ver + "/checksums.txt":
 			fmt.Fprintf(w, "%s  %s\n%s  other.zip\n", hexSum, name, strings.Repeat("1", 64))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	t.Cleanup(srv.Close)
-	releasesAPI = srv.URL + "/latest"
+	releasesURL = srv.URL + "/releases"
 	return srv
 }
 
@@ -189,4 +185,29 @@ func sameFile(a, b string) bool {
 	fa, err1 := os.Stat(a)
 	fb, err2 := os.Stat(b)
 	return err1 == nil && err2 == nil && os.SameFile(fa, fb)
+}
+
+func TestNoReleaseOrFilesNotUploadedYet(t *testing.T) {
+	setup(t)
+	version = "1.0.0"
+	// No release: github.com redirects /releases/latest to /releases.
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/releases/latest":
+			http.Redirect(w, r, "/releases", http.StatusFound)
+		case "/v2/releases/latest":
+			http.Redirect(w, r, "/v2/releases/tag/v1.2.0", http.StatusFound)
+		default:
+			http.NotFound(w, r) // the files of v1.2.0 are not uploaded yet
+		}
+	}))
+	defer srv.Close()
+	releasesURL = srv.URL + "/releases"
+	if rel, err := checkForUpdate(t.Context()); rel != nil || err == nil || !strings.Contains(err.Error(), "no release") {
+		t.Fatalf("no release: %+v %v", rel, err)
+	}
+	releasesURL = srv.URL + "/v2/releases"
+	if rel, err := checkForUpdate(t.Context()); rel != nil || err == nil {
+		t.Fatalf("a release without files must not be offered: %+v %v", rel, err)
+	}
 }
